@@ -8,7 +8,7 @@ struct AddEditClockView: View {
 
     @State private var name: String
     @State private var timezoneSearch: String = ""
-    @State private var selectedTimezone: String
+    @State private var selectedTimezone: TimezoneOption
     @State private var use24Hour: Bool
     @State private var showSeconds: Bool
     @State private var showDate: Bool
@@ -18,17 +18,15 @@ struct AddEditClockView: View {
         self.existingClock = existingClock
         let c = existingClock
         _name             = State(initialValue: c?.name ?? "")
-        _selectedTimezone = State(initialValue: c?.timezoneIdentifier ?? TimeZone.current.identifier)
+        _selectedTimezone = State(initialValue: TimezoneCatalog.option(for: c?.timezoneIdentifier ?? TimeZone.current.identifier))
         _use24Hour        = State(initialValue: c?.use24Hour ?? true)
         _showSeconds      = State(initialValue: c?.showSeconds ?? false)
         _showDate         = State(initialValue: c?.showDate ?? false)
         _showLabel        = State(initialValue: c?.showLabel ?? true)
     }
 
-    var filteredTimezones: [String] {
-        let all = TimeZone.knownTimeZoneIdentifiers.sorted()
-        guard !timezoneSearch.isEmpty else { return all }
-        return all.filter { $0.localizedCaseInsensitiveContains(timezoneSearch) }
+    var filteredTimezones: [TimezoneOption] {
+        TimezoneCatalog.search(timezoneSearch)
     }
 
     var isValid: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty }
@@ -68,24 +66,27 @@ struct AddEditClockView: View {
                             .foregroundColor(.secondary)
                             .textCase(.uppercase)
 
-                        TextField("Search timezones…", text: $timezoneSearch)
+                        TextField("Search cities or timezones…", text: $timezoneSearch)
                             .textFieldStyle(.roundedBorder)
 
                         ScrollViewReader { proxy in
                             ScrollView {
                                 LazyVStack(alignment: .leading, spacing: 0) {
-                                    ForEach(filteredTimezones, id: \.self) { tz in
+                                    ForEach(filteredTimezones) { tz in
                                         HStack {
-                                            Text(tz)
+                                            Text(tz.city)
                                                 .font(.system(size: 12))
                                             Spacer()
+                                            Text(tz.identifier)
+                                                .font(.system(size: 11))
+                                                .foregroundColor(.secondary)
                                             if tz == selectedTimezone {
                                                 Image(systemName: "checkmark")
                                                     .font(.caption)
                                                     .foregroundColor(.accentColor)
                                             }
                                         }
-                                        .id(tz)
+                                        .id(tz.id)
                                         .padding(.horizontal, 8)
                                         .padding(.vertical, 5)
                                         .background(
@@ -108,11 +109,11 @@ struct AddEditClockView: View {
                                     .stroke(Color(NSColor.separatorColor), lineWidth: 1)
                             )
                             .onAppear {
-                                proxy.scrollTo(selectedTimezone, anchor: .center)
+                                proxy.scrollTo(selectedTimezone.id, anchor: .center)
                             }
                             .onChange(of: timezoneSearch) {
                                 if let first = filteredTimezones.first {
-                                    proxy.scrollTo(first, anchor: .top)
+                                    proxy.scrollTo(first.id, anchor: .top)
                                 }
                             }
                         }
@@ -158,9 +159,9 @@ struct AddEditClockView: View {
     }
 
     private func commit() {
-        var clock = existingClock ?? ClockConfig(name: name, timezoneIdentifier: selectedTimezone)
+        var clock = existingClock ?? ClockConfig(name: name, timezoneIdentifier: selectedTimezone.identifier)
         clock.name = name.trimmingCharacters(in: .whitespaces)
-        clock.timezoneIdentifier = selectedTimezone
+        clock.timezoneIdentifier = selectedTimezone.identifier
         clock.use24Hour = use24Hour
         clock.showSeconds = showSeconds
         clock.showDate = showDate
